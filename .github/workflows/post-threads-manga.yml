@@ -1,0 +1,45 @@
+name: Threads 漫画を自動投稿
+
+on:
+  schedule:
+    # GitHub の時刻は UTC。11:27 UTC = 日本時間 20:27（毎日）
+    - cron: "27 11 * * *"
+  workflow_dispatch:
+    inputs:
+      post_date:
+        description: "投稿する日付フォルダ（例 2026-12-20）。空なら今日"
+        required: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: threads-post
+  cancel-in-progress: false
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Threads に投稿
+        env:
+          THREADS_ACCESS_TOKEN: ${{ secrets.THREADS_ACCESS_TOKEN }}
+          THREADS_USER_ID: ${{ secrets.THREADS_USER_ID }}
+          POST_DATE: ${{ github.event.inputs.post_date }}
+        run: python scripts/post_carousel.py
+
+      - name: 投稿済みの印を保存（二重投稿防止）
+        run: |
+          git config user.name "threads-bot"
+          git config user.email "threads-bot@users.noreply.github.com"
+          git add queue/*/posted.txt 2>/dev/null || true
+          if ! git diff --cached --quiet; then
+            git commit -m "投稿済みを記録"
+            git push
+          fi
